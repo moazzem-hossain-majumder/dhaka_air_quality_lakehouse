@@ -88,6 +88,33 @@ For development, `make install` then `make test` and `make lint`.
 * Critical failures stop the DAG. Every result is stored in `ops.dq_results`, every task run in `ops.pipeline_run_log`, and the dashboard shows the latest runs.
 * Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to receive alerts. Without them, alerts go to the logs.
 
+## Results
+
+All metrics below come from a real pipeline run covering 60 days of history starting 01 October 2026 across 49 discovered OpenAQ stations around Dhaka.
+
+### Row counts and run times
+
+* **Bronze layer**: `air_quality` 26,533 rows, `weather` 65,856 rows, `worldbank` 232 rows, `air_quality_stream` 64 rows from Kafka streaming
+* **Silver layer**: `observations` 26,509 rows, `country_indicators` 232 rows, `quarantine` 0 rows
+* **Gold and Postgres warehouse**: `fact_air_quality_hourly` 26,509 rows, `agg_daily_station` 1,217 rows, `dim_station` 49 rows, `dim_date` 4,018 rows
+* **Initial backfill run times**: `ingest_batch` 329.2 s (92,597 rows), `dq_silver` 12.3 s, `load_warehouse` 1.1 s, `dq_warehouse` 0.1 s
+* **Incremental run times**: `ingest_batch` 89.6 s (337 rows), `dq_silver` 14.3 s, `load_warehouse` 0.7 s, `dq_warehouse` 0.1 s
+* **Query benchmarks** ([docs/benchmark.md](docs/benchmark.md)): daily mean from `dw.mv_daily_station_aqi` took 0.3 ms compared to 9.0 ms from the raw fact table; one month partition pruning took 1.4 ms touching 1 partition; unhealthy hours partial index took 2.9 ms compared to 4.6 ms without the index
+
+### Findings from analytics queries
+
+* **Peak hour**: midnight (`00:00` local time) recorded the highest average PM2.5 at 129.5 µg/m³, while `15:00` local time was the lowest at 66.9 µg/m³.
+* **Weekend effect**: workdays averaged 110.7 µg/m³ PM2.5 compared to 92.3 µg/m³ on Friday and Saturday.
+* **Seasonal profile**: post monsoon averaged 105.7 µg/m³ PM2.5 with 78.8% unhealthy hours, and early winter averaged 85.2 µg/m³ with 79.4% unhealthy hours.
+
+### Screenshots
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+![Airflow DAG](docs/screenshots/airflow_graph.png)
+
+![Pipeline health](docs/screenshots/pipeline_health.png)
+
 ## Known limitations
 
 * Ground station coverage in Dhaka is small and has gaps, so stations often have missing hours. The pipeline keeps gaps as gaps and does not interpolate.
